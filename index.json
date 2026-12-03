@@ -104,6 +104,17 @@
       ],
       "versions": [
         {
+          "version": "2.0.2",
+          "api": 1,
+          "min_amis": "0.1.5",
+          "url": "https://github.com/ADOBApps/amis-addons/releases/download/wranet-v2.0.2/wranet-2.0.2.zip",
+          "sha256": "4f8b6cad010972e8a9bdcab22113835a3dc43272c3fbe1a7d1af27d1d30463b0",
+          "size": 31458,
+          "changelog": "Segmentation curves on the 2-D DWT sub-bands: the predicted layer boundaries are drawn in the class colours on LL, LH, HL and HH, so the band that carries each boundary is visible. Pure NumPy boundary extraction, nearest-neighbour label resize, refreshed on decompose and after a prediction. Everything from 2.0.1 stays (colour overlay, opacity, legend, overlay export). No weights.",
+          "published": "2026-12-02T00:00:00Z",
+          "yanked": false
+        },
+        {
           "version": "2.0.1",
           "api": 1,
           "min_amis": "0.1.5",

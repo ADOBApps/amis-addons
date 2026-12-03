@@ -1,11 +1,11 @@
 {
   "id": "wranet",
   "name": "WRANet",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "api": 1,
   "author": "AMIS core team",
   "license": "GPL-3.0-or-later",
-  "description": "Encoder-decoder with attention skip connections: Conv+BN+ReLU stages with MaxPool2d downsampling (DWT-LL ablation included), channel+spatial residual attention on every skip, transposed-conv decoding and a 1x1 14-class head - plus a training-free wavelet analysis, the step-by-step 2-D DWT explorer, and a WATNet-style colour layer overlay on the B-scan. Scrolls on small screens.",
+  "description": "Encoder-decoder with attention skip connections (max-pool downsampling, DWT-LL ablation, channel+spatial residual attention, transposed-conv decoder, 1x1 14-class head) plus a training-free wavelet analysis, a 2-D DWT explorer that can draw the predicted layer boundaries as coloured curves on every sub-band, and a WATNet-style colour overlay on the B-scan.",
   "category": "segmentation",
   "main": "__init__.py",
   "capabilities": [

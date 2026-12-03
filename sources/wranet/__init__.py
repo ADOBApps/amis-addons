@@ -117,6 +117,65 @@ def colour_overlay(image: np.ndarray, classes: np.ndarray, alpha: float = 0.55,
     return np.clip(out, 0.0, 1.0)
 
 
+def class_boundaries(classes: np.ndarray) -> np.ndarray:
+    """Boolean mask of the pixels where the class label changes.
+
+    A one-pixel dilation is applied so the curves stay visible after the
+    sub-band decimation (half resolution at level 1).
+    """
+    labels = np.asarray(classes).astype(np.int32)
+    edge = np.zeros(labels.shape, dtype=bool)
+    edge[1:, :] |= labels[1:, :] != labels[:-1, :]
+    edge[:-1, :] |= labels[:-1, :] != labels[1:, :]
+    edge[:, 1:] |= labels[:, 1:] != labels[:, :-1]
+    edge[:, :-1] |= labels[:, :-1] != labels[:, 1:]
+    grown = edge.copy()
+    grown[1:, :] |= edge[:-1, :]
+    grown[:-1, :] |= edge[1:, :]
+    grown[:, 1:] |= edge[:, :-1]
+    grown[:, :-1] |= edge[:, 1:]
+    return grown
+
+
+def _resize_classes(classes: np.ndarray, shape) -> np.ndarray:
+    """Nearest-neighbour resize of a class map (never interpolate labels)."""
+    from PIL import Image
+
+    height, width = shape
+    if classes.shape == (height, width):
+        return np.asarray(classes)
+    small = Image.fromarray(np.asarray(classes).astype(np.uint8))
+    return np.asarray(small.resize((width, height), Image.NEAREST)).astype(np.int64)
+
+
+def band_with_curves(band: np.ndarray, classes: np.ndarray,
+                     palette: np.ndarray = PALETTE) -> np.ndarray:
+    """A sub-band in grey with the predicted layer boundaries drawn in colour.
+
+    The band is normalised by its own maximum (the same display rule as the
+    plain view); the class map is resized to the band with nearest-neighbour
+    interpolation and its boundaries are painted with the class colours. That is
+    how the paper's figures show results, applied to the transform that the
+    network replaces pooling with.
+
+    Returns ``float32`` ``(h, w, 3)`` in ``[0, 1]``.
+    """
+    values = np.abs(np.asarray(band, dtype=np.float32))
+    peak = float(values.max()) or 1.0
+    grey = np.clip(values / peak, 0.0, 1.0)
+    rgb = np.repeat(grey[..., None], 3, axis=2)
+    small = _resize_classes(classes, grey.shape)
+    edges = class_boundaries(small)
+    for label in np.unique(small):
+        index = int(label)
+        if index <= 0:
+            continue
+        mask = edges & (small == index)
+        if mask.any():
+            rgb[mask] = palette[index % len(palette)].astype(np.float32) / 255.0
+    return np.clip(rgb, 0.0, 1.0)
+
+
 class WranetPanel(QWidget):
     """The addon's window: layer segmentation on one tab, DWT on the other."""
 
@@ -376,9 +435,17 @@ class WranetPanel(QWidget):
         self.dwt_level.setValue(1)
         run = QPushButton("Decompose step by step")
         run.clicked.connect(self.on_decompose_clicked)
+        self.dwt_curves = QCheckBox("Draw the segmentation curves")
+        self.dwt_curves.setChecked(True)
+        self.dwt_curves.setToolTip(
+            "Uses the last prediction from the Layers tab (the image sizes must "
+            "match): the layer boundaries are drawn in their class colours on "
+            "every sub-band, so you can see which band carries the boundary.")
+        self.dwt_curves.toggled.connect(self._refresh_dwt_bands)
         form.addRow(self.dwt_image)
         form.addRow("Wavelet family", self.dwt_wavelet)
         form.addRow("Levels (LL again)", self.dwt_level)
+        form.addRow(self.dwt_curves)
         form.addRow(run)
         outer.addWidget(controls)
 
@@ -717,6 +784,7 @@ class WranetPanel(QWidget):
             self._image = image
             self._refresh_preview()
             self._update_legend()
+            self._render_dwt_bands()      # curves appear without re-decomposing
 
             truth_file = None
             masks = self.masks_dir.path()
@@ -823,6 +891,28 @@ class WranetPanel(QWidget):
             self._echo(f"export failed: {exc}")
 
     # =============================================================== DWT
+    # --------------------------------------------------- DWT with curves
+    def _render_dwt_bands(self) -> None:
+        """Draw the four sub-bands, with the predicted boundaries if available."""
+        if self._dwt_steps is None:
+            return
+        curves = None
+        if self.dwt_curves.isChecked() and self._prediction is not None:
+            expected = self._dwt_steps["LL"].shape
+            full = self._prediction.shape
+            if full[0] == expected[0] * 2 and full[1] == expected[1] * 2:
+                curves = self._prediction
+        for band, view in self.band_views.items():
+            band_image = self._dwt_steps[band]
+            if curves is not None:
+                view.set_image(band_with_curves(band_image, curves))
+            else:
+                peak = float(np.max(np.abs(band_image))) or 1.0
+                view.set_image(np.abs(band_image) / peak)
+
+    def _refresh_dwt_bands(self, *_args) -> None:
+        self._render_dwt_bands()
+
     def on_decompose_clicked(self) -> None:
         path = self.dwt_image.path()
         if not path:
@@ -838,11 +928,7 @@ class WranetPanel(QWidget):
             stats = wavelib.sub_band_stats(steps)
             total_energy = sum(item["energy"] for item in stats.values()) or 1.0
 
-            for band, view in self.band_views.items():
-                band_image = steps[band]
-                # each band gets its own scale, otherwise LL dwarfs the details
-                peak = float(np.max(np.abs(band_image))) or 1.0
-                view.set_image(np.abs(band_image) / peak)
+            self._render_dwt_bands()
 
             lines = [f"image {image.shape[1]}x{image.shape[0]} -> "
                      f"{steps['LL'].shape[1]}x{steps['LL'].shape[0]}", "",
@@ -856,6 +942,9 @@ class WranetPanel(QWidget):
                 chain = wavelib.cascade(image, wavelet, levels)
                 shapes = " -> ".join(str(item[1]["LL"].shape[::-1]) for item in chain)
                 lines += ["", f"cascade: LL decomposed again {levels} time(s): {shapes}"]
+            if self._prediction is not None and self.dwt_curves.isChecked():
+                lines += ["", "curves: layer boundaries from the Layers prediction, "
+                              "drawn in the class colours at this band's resolution"]
             lines += ["", "Display note: each sub-band is shown on its own scale "
                           "(normalised by its maximum) so the details are visible; "
                           "the percentages above are the real energies."]
