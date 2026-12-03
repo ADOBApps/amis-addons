@@ -29,6 +29,7 @@ import numpy as np
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QApplication,
     QComboBox,
     QDoubleSpinBox,
@@ -85,12 +86,35 @@ from .model import DEFAULT_CONFIG, build_model, channel_plan, count_parameters
 
 log = logging.getLogger(__name__)
 
+#: one colour per class, chosen to stay distinguishable over a grayscale B-scan
+#: (class 0 is background and is never painted; see :func:`colour_overlay`)
 PALETTE = np.array([
-    [0, 0, 0], [220, 60, 60], [240, 150, 40], [40, 200, 120], [200, 200, 60],
-    [60, 120, 220], [150, 90, 220], [220, 90, 180], [90, 200, 220],
-    [160, 160, 160], [120, 200, 90], [200, 120, 60], [90, 90, 200],
-    [235, 235, 235],
+    [0, 0, 0], [228, 26, 28], [55, 126, 184], [77, 175, 74],
+    [152, 78, 163], [255, 127, 0], [255, 255, 51], [166, 86, 40],
+    [247, 129, 191], [153, 153, 153], [141, 211, 199], [188, 128, 189],
+    [140, 86, 75], [255, 255, 255],
 ], dtype=np.uint8)
+
+
+def colour_overlay(image: np.ndarray, classes: np.ndarray, alpha: float = 0.55,
+                   palette: np.ndarray = PALETTE) -> np.ndarray:
+    """Paint the segmentation over the B-scan, one colour per layer.
+
+    The visualisation used in WATNet (Wang & Gan, Biomed. Opt. Express 13(12),
+    2022): the grayscale image stays visible and every segmented class is tinted,
+    so the layer structure can be read against the anatomy. Class 0 is
+    background and is left untouched.
+
+    Returns ``float32`` ``(H, W, 3)`` in ``[0, 1]``.
+    """
+    image = np.asarray(image, dtype=np.float32)
+    classes = np.asarray(classes).astype(np.int64)
+    base = np.repeat(np.clip(image, 0.0, 1.0)[..., None], 3, axis=2)
+    colours = palette[np.clip(classes, 0, len(palette) - 1)].astype(np.float32) / 255.0
+    mask = classes > 0
+    out = base.copy()
+    out[mask] = (1.0 - alpha) * base[mask] + alpha * colours[mask]
+    return np.clip(out, 0.0, 1.0)
 
 
 class WranetPanel(QWidget):
@@ -107,6 +131,7 @@ class WranetPanel(QWidget):
         self.context = addon.context
         self._trainer = None
         self._prediction: Optional[np.ndarray] = None
+        self._image: Optional[np.ndarray] = None
         self._dwt_steps = None
         self._analysis = None
 
@@ -267,10 +292,29 @@ class WranetPanel(QWidget):
         run.clicked.connect(self.on_predict_clicked)
         save = QPushButton("Save class map...")
         save.clicked.connect(self.on_save_clicked)
+        save_colour = QPushButton("Save colour overlay...")
+        save_colour.clicked.connect(self.on_save_overlay_clicked)
         row.addWidget(run)
         row.addWidget(save)
+        row.addWidget(save_colour)
         row.addStretch(1)
         self.preview = ImageView(240)
+        overlay_row = QHBoxLayout()
+        self.overlay_check = QCheckBox("Colour overlay on the image")
+        self.overlay_check.setChecked(True)
+        self.overlay_check.toggled.connect(self._refresh_preview)
+        self.alpha_spin = QDoubleSpinBox()
+        self.alpha_spin.setRange(0.1, 1.0)
+        self.alpha_spin.setSingleStep(0.05)
+        self.alpha_spin.setDecimals(2)
+        self.alpha_spin.setValue(0.55)
+        self.alpha_spin.valueChanged.connect(self._refresh_preview)
+        overlay_row.addWidget(self.overlay_check)
+        overlay_row.addWidget(QLabel("opacity"))
+        overlay_row.addWidget(self.alpha_spin)
+        overlay_row.addStretch(1)
+        self.legend = QLabel("")
+        self.legend.setWordWrap(True)
         self.metrics = QLabel("")
         self.metrics.setWordWrap(True)
         predict_layout.addWidget(self.image_path)
@@ -278,6 +322,8 @@ class WranetPanel(QWidget):
         predict_layout.addWidget(self.onnx_path)
         predict_layout.addLayout(row)
         predict_layout.addWidget(self.preview)
+        predict_layout.addLayout(overlay_row)
+        predict_layout.addWidget(self.legend)
         predict_layout.addWidget(self.metrics)
         outer.addWidget(predict_box)
 
@@ -668,7 +714,9 @@ class WranetPanel(QWidget):
                         (image.shape[1], image.shape[0]), Image.NEAREST), dtype=np.int64)
 
             self._prediction = classes
-            self.preview.set_image(PALETTE[np.clip(classes, 0, len(PALETTE) - 1)])
+            self._image = image
+            self._refresh_preview()
+            self._update_legend()
 
             truth_file = None
             masks = self.masks_dir.path()
@@ -700,6 +748,47 @@ class WranetPanel(QWidget):
         finally:
             QApplication.restoreOverrideCursor()
             self.progress.setRange(0, 100)
+
+    # ------------------------------------------------------- visualisation
+    def _refresh_preview(self, *_args) -> None:
+        """Redraw the preview from the stored prediction (overlay or flat map)."""
+        if self._prediction is None:
+            return
+        if self.overlay_check.isChecked() and self._image is not None:
+            self.preview.set_image(colour_overlay(
+                self._image, self._prediction, alpha=float(self.alpha_spin.value())))
+        else:
+            self.preview.set_image(PALETTE[np.clip(self._prediction, 0, len(PALETTE) - 1)])
+
+    def _update_legend(self) -> None:
+        """A colour swatch and the layer name for every class actually predicted."""
+        if self._prediction is None:
+            return
+        names = self.class_names()
+        present = sorted({int(value) for value in np.unique(self._prediction) if value > 0})
+        parts = []
+        for index in present:
+            red, green, blue = PALETTE[index].tolist()
+            label = names[index] if index < len(names) else f"class {index}"
+            swatch = f"<span style='background:#{red:02x}{green:02x}{blue:02x}'>&nbsp;&nbsp;&nbsp;</span>"
+            parts.append(f"{swatch} {label}")
+        self.legend.setText("&nbsp;&nbsp;".join(parts) if parts
+                            else "no foreground class predicted")
+
+    def on_save_overlay_clicked(self) -> None:
+        if self._prediction is None or self._image is None:
+            self._echo("nothing to save yet")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self.context.qt_parent, "Save colour overlay",
+            str(Path.home() / "wranet_overlay.png"), "PNG (*.png)")
+        if path:
+            from PIL import Image
+
+            rgb = (colour_overlay(self._image, self._prediction,
+                                  alpha=float(self.alpha_spin.value())) * 255.0)
+            Image.fromarray(rgb.round().astype(np.uint8)).save(path)
+            self._echo(f"saved colour overlay to {path}")
 
     def on_save_clicked(self) -> None:
         if self._prediction is None:

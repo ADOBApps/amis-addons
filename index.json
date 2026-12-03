@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "AMIS addons",
   "description": "Segmentation methods for the AMIS addon marketplace. Packages are release assets; this file is the catalogue.",
-  "updated": "2026-11-21T05:12:48Z",
+  "updated": "2026-12-02T00:00:00Z",
   "addons": [
     {
       "id": "threshold",
@@ -103,6 +103,17 @@
         "analysis"
       ],
       "versions": [
+        {
+          "version": "2.0.1",
+          "api": 1,
+          "min_amis": "0.1.5",
+          "url": "https://github.com/ADOBApps/amis-addons/releases/download/wranet-v2.0.1/wranet-2.0.1.zip",
+          "sha256": "c13c232445773e61a283ad7e3a4ce7cddb68dc778e280fb3e24472c103c42dc7",
+          "size": 30431,
+          "changelog": "WATNet-style colour layer overlay: each segmented class is tinted over the grayscale B-scan, with an overlay toggle, an opacity control, a live legend and 'Save colour overlay...' (RGB PNG). Backbone unchanged from 2.0.0 (max-pool encoder, DWT-LL ablation, channel+spatial RAM, transposed-conv decoder, 1x1 14-class head, 1.23 M parameters). Ships no weights.",
+          "published": "2026-12-02T00:00:00Z",
+          "yanked": false
+        },
         {
           "version": "2.0.0",
           "api": 1,

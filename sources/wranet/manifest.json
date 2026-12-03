@@ -1,11 +1,11 @@
 {
   "id": "wranet",
   "name": "WRANet",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "api": 1,
   "author": "AMIS core team",
   "license": "GPL-3.0-or-later",
-  "description": "Encoder-decoder with attention skip connections: Conv+BN+ReLU stages with MaxPool2d downsampling (DWT-LL ablation included), a residual attention module (channel + spatial gate) on every skip, transposed-conv decoding and a 1x1 14-class head - plus a training-free wavelet analysis (no weights) and the step-by-step 2-D DWT explorer. Scrolls on small screens.",
+  "description": "Encoder-decoder with attention skip connections: Conv+BN+ReLU stages with MaxPool2d downsampling (DWT-LL ablation included), channel+spatial residual attention on every skip, transposed-conv decoding and a 1x1 14-class head - plus a training-free wavelet analysis, the step-by-step 2-D DWT explorer, and a WATNet-style colour layer overlay on the B-scan. Scrolls on small screens.",
   "category": "segmentation",
   "main": "__init__.py",
   "capabilities": [
@@ -52,9 +52,18 @@
     "analysis": {
       "training_free": true,
       "description": "Fixed wavelet rules over the coefficients: forward DWT cascade (encoder), detail bands (skips), |c|/(|c|+k*sigma) gate (RAM), inverse DWT (decoder), maps (head). No weights, no classes.",
-      "threshold_modes": ["soft", "hard", "none"],
+      "threshold_modes": [
+        "soft",
+        "hard",
+        "none"
+      ],
       "gate_k_default": 3.0,
-      "outputs": ["reconstruction", "detail_energy", "gate", "band_stats_csv"],
+      "outputs": [
+        "reconstruction",
+        "detail_energy",
+        "gate",
+        "band_stats_csv"
+      ],
       "boundary": "periodized (exactly invertible); the explorer keeps the symmetric extension"
     },
     "downsample_options": {
@@ -89,10 +98,26 @@
         "downsample_op": "MaxPool2d(kernel_size=2, stride=2)",
         "downsample_ablation": "DWT LL sub-band (haar, db2/4/6/8, sym4/6/8), same output shape",
         "stages": [
-          {"stage": 1, "channels": 16, "spatial_output": "[16, 256, 256]"},
-          {"stage": 2, "channels": 32, "spatial_output": "[32, 128, 128]"},
-          {"stage": 3, "channels": 64, "spatial_output": "[64, 64, 64]"},
-          {"stage": 4, "channels": 128, "spatial_output": "[128, 32, 32]"}
+          {
+            "stage": 1,
+            "channels": 16,
+            "spatial_output": "[16, 256, 256]"
+          },
+          {
+            "stage": 2,
+            "channels": 32,
+            "spatial_output": "[32, 128, 128]"
+          },
+          {
+            "stage": 3,
+            "channels": 64,
+            "spatial_output": "[64, 64, 64]"
+          },
+          {
+            "stage": 4,
+            "channels": 128,
+            "spatial_output": "[128, 32, 32]"
+          }
         ]
       },
       "bottleneck": {
@@ -118,14 +143,34 @@
         "upsample_op": "ConvTranspose2d(kernel_size=2, stride=2)",
         "skip_connection": "Concat(Decoder_Feature, RAM(Encoder_Feature))",
         "stages": [
-          {"stage": 1, "in_channels": 256, "upsampled_channels": 128,
-           "skip_channels_from_RAM": 128, "spatial_output_after_concat": "[256, 32, 32]"},
-          {"stage": 2, "in_channels": 256, "upsampled_channels": 64,
-           "skip_channels_from_RAM": 64, "spatial_output_after_concat": "[128, 64, 64]"},
-          {"stage": 3, "in_channels": 128, "upsampled_channels": 32,
-           "skip_channels_from_RAM": 32, "spatial_output_after_concat": "[64, 128, 128]"},
-          {"stage": 4, "in_channels": 64, "upsampled_channels": 16,
-           "skip_channels_from_RAM": 16, "spatial_output_after_concat": "[32, 256, 256]"}
+          {
+            "stage": 1,
+            "in_channels": 256,
+            "upsampled_channels": 128,
+            "skip_channels_from_RAM": 128,
+            "spatial_output_after_concat": "[256, 32, 32]"
+          },
+          {
+            "stage": 2,
+            "in_channels": 256,
+            "upsampled_channels": 64,
+            "skip_channels_from_RAM": 64,
+            "spatial_output_after_concat": "[128, 64, 64]"
+          },
+          {
+            "stage": 3,
+            "in_channels": 128,
+            "upsampled_channels": 32,
+            "skip_channels_from_RAM": 32,
+            "spatial_output_after_concat": "[64, 128, 128]"
+          },
+          {
+            "stage": 4,
+            "in_channels": 64,
+            "upsampled_channels": 16,
+            "skip_channels_from_RAM": 16,
+            "spatial_output_after_concat": "[32, 256, 256]"
+          }
         ]
       },
       "output_head": {
