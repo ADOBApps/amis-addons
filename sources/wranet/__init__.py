@@ -741,6 +741,14 @@ class WranetPanel(QWidget):
                     onnx = str(bundled[0])
                     self.onnx_path.set_path(onnx)
 
+            if not onnx and not weights:
+                self._echo(
+                    "no model: pick a .pt or .onnx file (Weights / ONNX model). "
+                    "This version ships the 1.1.4 checkpoint in models/ when present; "
+                    "an untrained network is not used silently because its output "
+                    "is noise.")
+                return
+
             image = data_io.load_gray(path)
             size = self.size_spin.value()
 
@@ -764,7 +772,8 @@ class WranetPanel(QWidget):
                 if not weights:
                     self._echo("no weights selected and no bundled ONNX model: "
                                "the untrained network will output noise")
-                working = data_io.load_gray(path, size)
+                # copy: PIL/tifffile buffers are read-only and torch warns (and may write)
+                working = np.array(data_io.load_gray(path, size), copy=True)
                 segmenter = make_segmenter(build_model=build_model,
                                            config=self.model_config(),
                                            weights=weights or None)

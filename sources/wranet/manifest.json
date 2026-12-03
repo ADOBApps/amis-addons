@@ -1,11 +1,11 @@
 {
   "id": "wranet",
   "name": "WRANet",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "api": 1,
   "author": "AMIS core team",
   "license": "GPL-3.0-or-later",
-  "description": "Encoder-decoder with attention skip connections (max-pool downsampling, DWT-LL ablation, channel+spatial residual attention, transposed-conv decoder, 1x1 14-class head) plus a training-free wavelet analysis, a 2-D DWT explorer that can draw the predicted layer boundaries as coloured curves on every sub-band, and a WATNet-style colour overlay on the B-scan.",
+  "description": "Encoder-decoder with attention skip connections (max-pool downsampling, DWT-LL ablation, channel+spatial residual attention, transposed-conv decoder, 1x1 14-class head), a training-free wavelet analysis, a 2-D DWT explorer that draws the predicted layer boundaries as coloured curves on every sub-band, and a WATNet-style colour overlay on the B-scan. Ships the 1.1.4 ONNX checkpoint.",
   "category": "segmentation",
   "main": "__init__.py",
   "capabilities": [
