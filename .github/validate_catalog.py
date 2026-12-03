@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -42,6 +43,21 @@ def check_version(item: Dict[str, Any], addon_id: str, errors: List[str]) -> Non
         errors.append(f"{where}: sha256 must be 64 hex characters")
     if not str(item["url"]).startswith("https://"):
         errors.append(f"{where}: url must be https")
+    # the two path segments after /download/ are the tag and the asset file;
+    # a stray 'v' in the asset name 404s only at install time, so check it here
+    match = re.search(r"/releases/download/([^/]+)/([^/]+)$", str(item["url"]))
+    if not match:
+        errors.append(f"{where}: url is not a release asset download URL")
+    else:
+        tag, asset = match.groups()
+        expected_tag = f"{addon_id}-v{item['version']}"
+        expected_asset = f"{addon_id}-{item['version']}.zip"
+        if tag != expected_tag:
+            errors.append(f"{where}: tag {tag!r}, expected {expected_tag!r}")
+        if asset != expected_asset:
+            errors.append(f"{where}: asset {asset!r}, expected {expected_asset!r}")
+    if any(ord(char) < 32 or ord(char) > 126 for char in str(item["url"])):
+        errors.append(f"{where}: url contains a non-printable character")
     if int(item["size"]) <= 0 or int(item["size"]) > MAX_PACKAGE:
         errors.append(f"{where}: size looks wrong ({item['size']})")
     if int(item["api"]) < 1:

@@ -107,7 +107,7 @@
           "version": "2.0.3",
           "api": 1,
           "min_amis": "0.1.5",
-          "url": "https://github.com/ADOBApps/amis-addons/releases/download/wranet-v2.0.3/wranet-v2.0.3.zip",
+          "url": "https://github.com/ADOBApps/amis-addons/releases/download/wranet-v2.0.3/wranet-2.0.3.zip",
           "sha256": "e82175ad33309d985f8eee510e53bf7d3814a02823fda39b0eb42d7b22f1a676",
           "size": 12203689,
           "changelog": "Fix: with no model selected the panel ran the untrained network, so predictions, overlay and DWT curves were noise. It now refuses to predict without a .pt/.onnx, and the 1.1.4 ONNX checkpoint (256 px, 14 classes, Dice 0.638) is bundled so the addon works out of the box. Everything from 2.0.2 stays.",
